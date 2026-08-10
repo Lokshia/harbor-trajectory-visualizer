@@ -1,81 +1,146 @@
 # Harbor trajectory visualizer
 
-This is a local-first visualizer for Harbor tasks and agent trajectories. It reads a Harbor task folder in the browser, keeps incomplete runs visible, and supports analysis from dataset overview down to individual tool calls. The interface is intentionally monochrome and table-first so the data remains the focus.
+A local browser interface for reviewing Harbor tasks, run results, and ATIF trajectories. The repository contains the application only; it does not include task definitions, trajectories, or a generated data snapshot.
 
-## What it answers
+The interface opens as an empty workspace. Data is loaded from a folder selected by the user and remains in browser memory until the page is refreshed.
 
-- **Overview:** What is in this pack, how did the runs score, and how much trajectory evidence is actually readable?
-- **Task explorer:** Which domains, tasks, agents, and models are represented?
-- **Trajectory replay:** What message, reasoning, tool call, and observation occurred at each step?
-- **Run comparison:** How did two attempts on the same task differ in score, cost signals, and early action sequence?
-- **Data quality:** Which traces are canonical ATIF, adapted from another shape, or empty?
+## Requirements
 
-The repository intentionally contains no task or trajectory snapshot. It opens as an empty analysis workspace; each user chooses a local Harbor folder from the interface.
+- Node.js 22.13 or newer
+- npm
+- A Chromium-based browser with folder selection support
+- Access to a Harbor data pack
 
-## Why these components exist
+## Quick start
 
-The platform deliberately separates outcome from evidence. Reward alone is not enough to explain an agent run, while a trajectory without source health can be misleading.
+```bash
+git clone https://github.com/Lokshia/harbor-trajectory-visualizer.git
+cd harbor-trajectory-visualizer
+npm ci
+npm run dev
+```
 
-1. The overview provides a fast inventory and exposes trajectory coverage beside reward.
-2. The task explorer makes every aggregate drillable instead of leaving users with disconnected charts.
-3. Replay is the central diagnostic surface because it preserves the causal sequence of agent action and environment feedback.
-4. Comparison is task-scoped and avoids claiming perfect semantic alignment between heterogeneous traces.
-5. Data quality keeps missing and adapted records visible rather than silently filtering them out.
+Open the local URL printed in the terminal, usually `http://localhost:3000`.
+
+The first screen should display `No data loaded`. This is the expected initial state.
+
+## Load a Harbor folder
+
+1. Click **Choose folder** in the top-right corner.
+2. Select the Harbor pack root - the folder containing `tasks/` and, when available, `PACK_MANIFEST.json`.
+3. Allow the browser to read the selected folder.
+4. Wait for the completion message. The dashboard will then open on **Overview**.
+
+Select the pack root, not the `tasks/` folder by itself. A supported pack normally follows this structure:
+
+```text
+harbor-pack/
+  PACK_MANIFEST.json          optional
+  tasks/
+    <task-id>/
+      task.toml
+      instruction.md
+      jobs/
+        <run-id>/
+          config.json
+          result.json
+          agent/
+            trajectory.json
+          artifacts/
+```
+
+For small folders, parsing may finish before the progress bar appears. Larger folders show separate indexing and run-parsing progress.
+
+## Pages
+
+| Page | Purpose | Basic use |
+| --- | --- | --- |
+| **Overview** | Summarizes tasks, runs, outcomes, rewards, and trajectory coverage. | Review the headline counts, outcome shares, coverage table, and tasks sorted by run count. |
+| **Tasks** | Lists every task and its source metadata. | Search by task text, filter by source category, or select a row to open its trajectories. |
+| **Trajectory** | Replays one run in chronological order. | Select a task and run, search the step list, then inspect messages, reasoning, tool calls, and observations. |
+| **Compare** | Compares two runs from the same task. | Choose Run A and Run B to compare recorded metrics and the first 15 agent actions. |
+| **Data quality** | Shows source formats, ATIF versions, and missing or empty trajectories. | Check whether a dataset is complete enough for analysis and identify runs that cannot be replayed. |
+
+Category and difficulty values are read from each task's `task.toml`. They are source metadata, not classifications inferred by the application.
+
+## Suggested test checklist
+
+Use this sequence for a basic acceptance test:
+
+- Open the application and confirm that the empty table framework is visible with `No data loaded`.
+- Load a Harbor pack and confirm that the completion message reports tasks, runs, readable trajectories, and elapsed time.
+- Check that **Overview** counts are consistent with the selected pack.
+- Open **Tasks**, verify the task count, and try both search and category filtering.
+- Select a task row and confirm that **Trajectory** opens a readable run.
+- Change runs, search for a step, and inspect at least one tool call or observation.
+- Open **Compare** and compare two runs from the same task.
+- Open **Data quality** and review format counts and runs without replayable steps.
+- Refresh the browser and confirm that the application returns to `No data loaded`.
 
 ## Data handling
 
-Raw Harbor data stays outside the application and remains read-only. The browser folder importer scans:
+The folder importer reads only the files needed for the interface:
 
-```text
-tasks/<task>/
-  task.toml
-  instruction.md
-  jobs/<run>/
-    config.json
-    result.json
-    agent/trajectory.json
-    artifacts/
-```
+- `task.toml`
+- `instruction.md`
+- job `config.json`
+- job `result.json`
+- `agent/trajectory.json`
 
-It normalizes selected files in browser memory. Nothing is uploaded, written back to disk, or retained after the page is refreshed. `public/data/` is ignored by Git to reduce the risk of accidentally committing a generated snapshot.
+Artifact filenames are counted, but artifact contents are not read. Selected files are not uploaded, changed, or stored by the application. The `public/data/` directory is ignored by Git to reduce the risk of committing a generated snapshot.
 
 Supported trajectory shapes:
 
 - ATIF v1.2, v1.5, v1.6, and v1.7
-- legacy step arrays
-- message/content conversation traces
-- empty or unsupported traces, retained as explicit quality states
+- Legacy step arrays
+- Message/content conversation traces
+- Empty, invalid, or unsupported traces retained as data-quality states
 
-No original task environment, solution, verifier source, or artifact payload is copied into the browser snapshot.
-
-## Run locally
-
-Requirements: Node.js 22.13 or newer.
-
-```bash
-npm install
-npm run dev
-```
-
-Open `http://localhost:3000`.
-
-### Open a folder from the UI
-
-Click **Choose folder** in the top-right corner and select the Harbor pack root—the folder that contains `tasks/` and, when available, `PACK_MANIFEST.json`.
-
-The browser reads only `task.toml`, `instruction.md`, job configuration/results, and trajectory JSON. Artifact filenames are counted without reading their contents. Nothing is uploaded and no source file is changed. The selected dataset exists in memory until the page is refreshed.
-
-## Validate
+## Local production build
 
 ```bash
 npm run build
-node --test tests/rendered-html.test.mjs
+npm run start
 ```
+
+## Validation
+
+```bash
+npm test
+```
+
+The test command builds the application and runs the repository's automated checks.
+
+## Troubleshooting
+
+### `No Harbor tasks were found`
+
+Select the folder above `tasks/`. Do not select an individual task or the `tasks/` directory itself.
+
+### PowerShell blocks `npm.ps1`
+
+Use the Windows command wrappers:
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
+
+### Port 3000 is already in use
+
+Use the alternative local URL printed by the development server.
+
+### Loaded data disappears after refresh
+
+This is expected. Folder data is intentionally kept in memory only. Select the folder again after a refresh or browser restart.
+
+### A run appears in results but has no steps
+
+Open **Data quality** and review its source state. The visualizer keeps empty and unsupported trajectories visible instead of silently dropping them.
 
 ## Current boundaries
 
-- Metrics reflect the supplied files and are not normalized for task difficulty or sample imbalance.
-- Mean reward compares observed runs; it is not a leaderboard claim.
-- Legacy adapters preserve available content but cannot invent missing timestamps or token metrics.
-- Run comparison aligns summaries and ordered actions, not semantic intent.
-- Annotation persistence and artifact-native previews are natural next extensions but are not required for the two-day core demo.
+- Recorded rewards are displayed as supplied and are not normalized across tasks.
+- Category and difficulty labels are not standardized across vendors.
+- Run comparison shows summaries and ordered actions; it does not attempt semantic step alignment.
+- Annotation persistence and artifact previews are not included in the current two-day demo scope.
